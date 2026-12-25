@@ -129,6 +129,14 @@
       overflow: hidden;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     }
+    #stage:fullscreen,
+    #stage:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      aspect-ratio: auto;
+      border: none;
+      border-radius: 0;
+    }
     #unity-canvas {
       width: 100%;
       height: 100%;
@@ -175,6 +183,91 @@
     #loading-percent {
       font-size: 13px;
       color: var(--muted);
+    }
+    #pointer-lock-layer {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      background: rgba(5, 8, 15, 0.64);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      cursor: default;
+      user-select: none;
+    }
+    #pointer-lock-layer.is-transparent {
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .pl-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 26px 34px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #334155;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+    .pl-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .pl-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .pl-note {
+      display: none;
+      font-size: 12px;
+      color: #fcd34d;
+    }
+    .pl-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 260px;
+      margin-top: 4px;
+    }
+    .pl-btn {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pl-btn-primary {
+      background: #0ea5e9;
+      color: #fff;
+    }
+    .pl-btn-primary:hover {
+      background: #0284c7;
+    }
+    .pl-btn-primary.is-origin {
+      background: #f59e0b;
+      color: #0b0f17;
+    }
+    .pl-btn-primary.is-origin:hover {
+      background: #d97706;
+    }
+    .pl-btn:disabled {
+      opacity: 0.7;
+      cursor: wait;
+    }
+    .pl-btn-secondary {
+      background: #334155;
+      color: #e2e8f0;
+    }
+    .pl-btn-secondary:hover {
+      background: #475569;
     }
     #toolbar {
       display: flex;
@@ -228,7 +321,7 @@
     <header id="top-bar">
       <div id="brand">
         <span id="brand-title">FPS GAME</span>
-        <span id="edition-badge">LIVE · v1.0.0</span>
+        <span id="edition-badge">LIVE · v1.0.1</span>
         <span id="edition-desc">유지보수 최신판 · Live 전용 랭킹</span>
       </div>
       <nav id="switcher" aria-label="에디션 전환">
@@ -244,16 +337,17 @@
         <div id="progress-track"><div id="progress-fill"></div></div>
         <div id="loading-percent">0%</div>
       </div>
+      <div id="pointer-lock-layer"></div>
       <div id="error-banner"></div>
     </div>
     <div id="toolbar">
-      <div id="controls">WASD 이동 · 좌클릭 사격 · 우클릭 정조준 · R 재장전 · 1/2 무기 교체 · B 사격 모드 · C 앉기 · Shift 달리기 · [ / ] 감도 · ESC 일시정지</div>
+      <div id="controls">WASD 이동 · 좌클릭 사격 · 우클릭 정조준 · R 재장전 · 1/2 무기 교체 · B 사격 모드 · C 앉기 · Shift 달리기 · [ / ] 감도 · ESC 일시정지/메뉴</div>
       <button id="fullscreen-btn" type="button">전체화면</button>
     </div>
   </div>
 
   <script>
-    var productVersion = "1.0.0-origin";
+    var productVersion = "1.0.1-origin";
     var isOrigin = String(productVersion).toLowerCase().indexOf("origin") !== -1;
 
     var editionBadge = document.querySelector("#edition-badge");
@@ -264,11 +358,12 @@
     var progressFill = document.querySelector("#progress-fill");
 
     if (isOrigin) {
-      document.title = "FPSGame — Origin (2018-2019 원작)";
-      editionBadge.textContent = "ORIGIN · 2018-2019 원작";
+      var originVer = String(productVersion).replace(/-origin$/i, "");
+      document.title = "FPSGame — Origin (2018-2019 원작 · v" + originVer + ")";
+      editionBadge.textContent = "ORIGIN · 2018-2019 원작 · v" + originVer;
       editionBadge.classList.add("is-origin");
       editionDesc.textContent = "2018-2019 무개조 포팅 · 원작 랭킹 보존";
-      loadingSub.textContent = "2018-2019 원작 포팅 에디션";
+      loadingSub.textContent = "2018-2019 원작 포팅 에디션 v" + originVer;
       progressFill.classList.add("is-origin");
       tabLive.href = "../";
       tabOrigin.href = "./";
@@ -285,11 +380,404 @@
       tabOrigin.href = "./origin/";
     }
 
+    var stage = document.querySelector("#stage");
     var canvas = document.querySelector("#unity-canvas");
     var loadingOverlay = document.querySelector("#loading-overlay");
     var loadingPercent = document.querySelector("#loading-percent");
     var fullscreenBtn = document.querySelector("#fullscreen-btn");
     var errorBanner = document.querySelector("#error-banner");
+    var pointerLockLayer = document.querySelector("#pointer-lock-layer");
+
+    function getFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+    }
+
+    function updateFullscreenButton() {
+      fullscreenBtn.textContent = getFullscreenElement() ? "전체화면 종료" : "전체화면";
+    }
+
+    function toggleStageFullscreen() {
+      var fsEl = getFullscreenElement();
+      if (fsEl) {
+        var exitFs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (exitFs) {
+          var exitRes = exitFs.call(document);
+          if (exitRes && typeof exitRes.catch === "function") {
+            exitRes.catch(function () {});
+          }
+        }
+        return;
+      }
+      var reqFs = stage.requestFullscreen || stage.webkitRequestFullscreen || stage.mozRequestFullScreen || stage.msRequestFullscreen;
+      if (reqFs) {
+        var reqRes = reqFs.call(stage);
+        if (reqRes && typeof reqRes.catch === "function") {
+          reqRes.catch(function () {});
+        }
+      }
+    }
+
+    fullscreenBtn.onclick = toggleStageFullscreen;
+
+    function syncKeyboardLock() {
+      if (!navigator.keyboard) {
+        return;
+      }
+      var fsEl = getFullscreenElement();
+      if (fsEl === stage && typeof navigator.keyboard.lock === "function") {
+        navigator.keyboard.lock(["Escape"]).catch(function () {});
+      } else if (!fsEl && typeof navigator.keyboard.unlock === "function") {
+        try {
+          navigator.keyboard.unlock();
+        } catch (_) {}
+      }
+    }
+
+    function handleFullscreenChange() {
+      updateFullscreenButton();
+      syncKeyboardLock();
+      if (pointerLockLayer.style.display === "flex") {
+        renderPointerLockLayer();
+      }
+    }
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange, false);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange, false);
+
+    if (typeof MutationObserver === "function") {
+      var dialogObserver = new MutationObserver(function (mutations) {
+        var fsEl = getFullscreenElement();
+        if (!fsEl) {
+          return;
+        }
+        for (var i = 0; i < mutations.length; i++) {
+          var added = mutations[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            var node = added[j];
+            if (node && node.id === "fps-nickname-dialog" && node.parentNode !== fsEl) {
+              var wasOpen = !!node.open;
+              if (wasOpen && typeof node.close === "function") {
+                try { node.close(); } catch (_) {}
+              }
+              fsEl.appendChild(node);
+              if (typeof node.showModal === "function") {
+                try { node.showModal(); } catch (_) {}
+              }
+              var inp = node.querySelector("input");
+              if (inp) {
+                try { inp.focus(); } catch (_) {}
+              }
+            }
+          }
+        }
+      });
+      dialogObserver.observe(document.body, { childList: true });
+    }
+
+    var lockState = {
+      wanted: false,
+      hasLockedOnce: false,
+      menuRequested: false,
+      sensitivity: 10,
+      gmName: "GameManager",
+      cooldownMsg: false,
+      waitingCooldown: false,
+      jsInitiatedExit: false,
+      browserUnlockAt: 0,
+      retryTimer: null
+    };
+
+    function getPointerLockElement() {
+      return document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement || document.msPointerLockElement || null;
+    }
+
+    function exitCanvasPointerLock() {
+      var exitLock = document.exitPointerLock || document.mozExitPointerLock || document.webkitExitPointerLock || document.msExitPointerLock;
+      if (getPointerLockElement() && exitLock) {
+        lockState.jsInitiatedExit = true;
+        exitLock.call(document);
+      }
+    }
+
+    function isEscapeKeyEvent(e) {
+      return e.key === "Escape" || e.code === "Escape" || e.keyCode === 27;
+    }
+
+    function requestCanvasPointerLock(opts) {
+      var silent = !!(opts && opts.silent);
+      var afterRetry = !!(opts && opts.afterRetry);
+      try {
+        canvas.focus();
+      } catch (_) {}
+      var req = canvas.requestPointerLock || canvas.mozRequestPointerLock || canvas.webkitRequestPointerLock || canvas.msRequestPointerLock;
+      if (!req) {
+        return;
+      }
+      var handleReject = function () {
+        if (silent) {
+          renderPointerLockLayer();
+          return;
+        }
+        var elapsed = performance.now() - lockState.browserUnlockAt;
+        if (!afterRetry && lockState.browserUnlockAt > 0 && elapsed < 1400) {
+          if (lockState.retryTimer) {
+            clearTimeout(lockState.retryTimer);
+          }
+          lockState.waitingCooldown = true;
+          lockState.cooldownMsg = false;
+          renderPointerLockLayer();
+          var delay = Math.max(120, 1350 - elapsed);
+          lockState.retryTimer = setTimeout(function () {
+            lockState.retryTimer = null;
+            lockState.waitingCooldown = false;
+            if (lockState.wanted && getPointerLockElement() !== canvas) {
+              requestCanvasPointerLock({ afterRetry: true });
+            } else {
+              renderPointerLockLayer();
+            }
+          }, delay);
+          return;
+        }
+        lockState.waitingCooldown = false;
+        lockState.cooldownMsg = true;
+        renderPointerLockLayer();
+      };
+      try {
+        var result = req.call(canvas, { unadjustedMovement: true });
+        if (result && typeof result.catch === "function") {
+          result.catch(function (err) {
+            if (err && err.name === "NotSupportedError") {
+              try {
+                var fallback = req.call(canvas);
+                if (fallback && typeof fallback.catch === "function") {
+                  fallback.catch(handleReject);
+                }
+              } catch (_) {
+                handleReject();
+              }
+            } else {
+              handleReject();
+            }
+          });
+        }
+      } catch (err) {
+        try {
+          var fallback = req.call(canvas);
+          if (fallback && typeof fallback.catch === "function") {
+            fallback.catch(handleReject);
+          }
+        } catch (_) {
+          handleReject();
+        }
+      }
+    }
+
+    function renderPointerLockLayer() {
+      var locked = getPointerLockElement() === canvas;
+      if (!lockState.wanted || locked) {
+        pointerLockLayer.style.display = "none";
+        pointerLockLayer.classList.remove("is-transparent");
+        if (locked) {
+          lockState.cooldownMsg = false;
+          lockState.waitingCooldown = false;
+        }
+        return;
+      }
+
+      var showDimmedMenu = lockState.hasLockedOnce || lockState.menuRequested;
+      if (!showDimmedMenu) {
+        pointerLockLayer.style.display = "flex";
+        pointerLockLayer.classList.add("is-transparent");
+        pointerLockLayer.innerHTML = "";
+        return;
+      }
+
+      pointerLockLayer.style.display = "flex";
+      pointerLockLayer.classList.remove("is-transparent");
+      pointerLockLayer.innerHTML = "";
+
+      var card = document.createElement("div");
+      card.className = "pl-card";
+
+      var title = document.createElement("div");
+      title.className = "pl-title";
+      title.textContent = "일시정지";
+
+      var sub = document.createElement("div");
+      sub.className = "pl-sub";
+      sub.textContent = "마우스 감도: " + lockState.sensitivity + "  (조절: '[' / ']')";
+
+      var note = document.createElement("div");
+      note.className = "pl-note";
+      if (lockState.cooldownMsg) {
+        note.style.display = "block";
+        note.textContent = "화면을 한 번 더 클릭하면 게임으로 돌아갑니다.";
+      }
+
+      var actions = document.createElement("div");
+      actions.className = "pl-actions";
+
+      var resumeBtn = document.createElement("button");
+      resumeBtn.type = "button";
+      resumeBtn.className = "pl-btn pl-btn-primary" + (isOrigin ? " is-origin" : "");
+      resumeBtn.disabled = !!lockState.waitingCooldown;
+      resumeBtn.textContent = lockState.waitingCooldown ? "마우스 고정 중..." : "계속하기";
+      resumeBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        requestCanvasPointerLock();
+      });
+      actions.appendChild(resumeBtn);
+
+      var fsBtn = document.createElement("button");
+      fsBtn.type = "button";
+      fsBtn.className = "pl-btn pl-btn-secondary";
+      fsBtn.textContent = getFullscreenElement() ? "전체화면 종료" : "전체화면 전환";
+      fsBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        toggleStageFullscreen();
+      });
+      actions.appendChild(fsBtn);
+
+      var titleBtn = document.createElement("button");
+      titleBtn.type = "button";
+      titleBtn.className = "pl-btn pl-btn-secondary";
+      titleBtn.textContent = "타이틀로 돌아가기";
+      titleBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        window.__fpsSetGameplayLock(false, lockState.sensitivity, lockState.gmName);
+        if (window.unityInstance) {
+          window.unityInstance.SendMessage(lockState.gmName, "ExitButtonListener", "");
+        }
+      });
+      actions.appendChild(titleBtn);
+
+      card.appendChild(title);
+      card.appendChild(sub);
+      card.appendChild(note);
+      card.appendChild(actions);
+      pointerLockLayer.appendChild(card);
+    }
+
+    pointerLockLayer.addEventListener("mousedown", function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest(".pl-card")) {
+        return;
+      }
+      if (lockState.wanted && getPointerLockElement() !== canvas) {
+        ev.preventDefault();
+        requestCanvasPointerLock();
+      }
+    });
+
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "F11" || e.code === "F11") {
+        e.preventDefault();
+        toggleStageFullscreen();
+        return;
+      }
+      if (isEscapeKeyEvent(e)) {
+        if (lockState.wanted) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.repeat) {
+            return;
+          }
+          if (getPointerLockElement() === canvas) {
+            exitCanvasPointerLock();
+            lockState.menuRequested = true;
+            renderPointerLockLayer();
+          } else if (!lockState.hasLockedOnce && !lockState.menuRequested) {
+            lockState.menuRequested = true;
+            renderPointerLockLayer();
+          } else {
+            requestCanvasPointerLock({ silent: true });
+          }
+          return;
+        }
+        var nickDialog = document.getElementById("fps-nickname-dialog");
+        if (getFullscreenElement() && !(nickDialog && nickDialog.open)) {
+          e.preventDefault();
+          toggleStageFullscreen();
+        }
+        return;
+      }
+      if (
+        lockState.wanted &&
+        !lockState.hasLockedOnce &&
+        !lockState.menuRequested &&
+        getPointerLockElement() !== canvas &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        requestCanvasPointerLock({ silent: true });
+      }
+    }, true);
+
+    window.addEventListener("keyup", function (e) {
+      if (lockState.wanted && isEscapeKeyEvent(e)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+
+    window.__fpsSetGameplayLock = function (wanted, sensitivity, gmName) {
+      var wasWanted = lockState.wanted;
+      lockState.wanted = !!wanted;
+      if (typeof sensitivity === "number" && !isNaN(sensitivity)) {
+        lockState.sensitivity = Math.round(sensitivity);
+      }
+      if (gmName) {
+        lockState.gmName = String(gmName);
+      }
+
+      if (!lockState.wanted) {
+        if (lockState.retryTimer) {
+          clearTimeout(lockState.retryTimer);
+          lockState.retryTimer = null;
+        }
+        lockState.hasLockedOnce = false;
+        lockState.menuRequested = false;
+        lockState.cooldownMsg = false;
+        lockState.waitingCooldown = false;
+        lockState.jsInitiatedExit = false;
+        exitCanvasPointerLock();
+      }
+      renderPointerLockLayer();
+      if (!wasWanted && lockState.wanted && getPointerLockElement() !== canvas) {
+        requestCanvasPointerLock({ silent: true });
+      }
+    };
+
+    function handlePointerLockChange() {
+      var locked = getPointerLockElement() === canvas;
+      if (locked) {
+        if (lockState.retryTimer) {
+          clearTimeout(lockState.retryTimer);
+          lockState.retryTimer = null;
+        }
+        lockState.hasLockedOnce = true;
+        lockState.waitingCooldown = false;
+        lockState.cooldownMsg = false;
+        lockState.jsInitiatedExit = false;
+        if (getFullscreenElement() === stage) {
+          syncKeyboardLock();
+        }
+      } else {
+        if (!lockState.jsInitiatedExit) {
+          lockState.browserUnlockAt = performance.now();
+        }
+        lockState.jsInitiatedExit = false;
+      }
+      renderPointerLockLayer();
+      if (!locked && window.unityInstance && lockState.gmName) {
+        window.unityInstance.SendMessage(lockState.gmName, "OnBrowserPointerLockChanged", "0");
+      }
+    }
+
+    document.addEventListener("pointerlockchange", handlePointerLockChange, false);
+    document.addEventListener("mozpointerlockchange", handlePointerLockChange, false);
+    document.addEventListener("webkitpointerlockchange", handlePointerLockChange, false);
+    document.addEventListener("mspointerlockchange", handlePointerLockChange, false);
 
     var buildUrl = "Build";
     var loaderUrl = buildUrl + "/origin.loader.js";
@@ -324,9 +812,6 @@
       }).then(function (instance) {
         window.unityInstance = instance;
         loadingOverlay.style.display = "none";
-        fullscreenBtn.onclick = function () {
-          instance.SetFullscreen(1);
-        };
       }).catch(function (err) {
         errorBanner.textContent = String(err);
         errorBanner.style.display = "block";
