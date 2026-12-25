@@ -3,8 +3,8 @@
 별도 설치 없이 웹 브라우저에서 바로 플레이할 수 있는 3D 싱글플레이 타임어택 FPS 게임입니다.  
 **유지보수 최신판(`Live`)** 과 **2018-2019 원작 무개조 포팅판(`Origin`)** 두 가지 에디션을 상단 탭으로 자유롭게 전환하며 플레이할 수 있으며, 랭킹 보드는 에디션별로 분리 운영됩니다.
 
-- **Live (최신 버전)**: https://jiokkae.github.io/fps/
-- **Origin (2018-2019 원작)**: https://jiokkae.github.io/fps/origin/
+- **Live (최신 버전)**: https://fps.jiokkae.com/
+- **Origin (2018-2019 원작)**: https://fps.jiokkae.com/origin/
 
 ## 조작법
 | 동작 | 키 |
