@@ -286,6 +286,39 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    #toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    #download-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid rgba(14, 165, 233, 0.55);
+      background: rgba(14, 165, 233, 0.14);
+      color: #7dd3fc;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    #download-btn:hover {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #fff;
+    }
+    #download-btn.is-origin {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+    }
+    #download-btn.is-origin:hover {
+      background: #d97706;
+      border-color: #f59e0b;
+      color: #0b0f17;
+    }
     #fullscreen-btn {
       padding: 6px 12px;
       border-radius: 7px;
@@ -321,7 +354,7 @@
     <header id="top-bar">
       <div id="brand">
         <span id="brand-title">FPS GAME</span>
-        <span id="edition-badge">LIVE · v1.0.1</span>
+        <span id="edition-badge">LIVE · v1.0.2</span>
         <span id="edition-desc">유지보수 최신판 · Live 전용 랭킹</span>
       </div>
       <nav id="switcher" aria-label="에디션 전환">
@@ -342,12 +375,15 @@
     </div>
     <div id="toolbar">
       <div id="controls">WASD 이동 · 좌클릭 사격 · 우클릭 정조준 · R 재장전 · 1/2 무기 교체 · B 사격 모드 · C 앉기 · Shift 달리기 · [ / ] 감도 · ESC 일시정지/메뉴</div>
-      <button id="fullscreen-btn" type="button">전체화면</button>
+      <div id="toolbar-actions">
+        <a id="download-btn" href="https://github.com/JiokKae/fps/releases/latest" download>Windows 다운로드 (.zip)</a>
+        <button id="fullscreen-btn" type="button">전체화면</button>
+      </div>
     </div>
   </div>
 
   <script>
-    var productVersion = "1.0.1-origin";
+    var productVersion = "1.0.2-origin";
     var isOrigin = String(productVersion).toLowerCase().indexOf("origin") !== -1;
 
     var editionBadge = document.querySelector("#edition-badge");
@@ -356,9 +392,11 @@
     var tabOrigin = document.querySelector("#tab-origin");
     var loadingSub = document.querySelector("#loading-sub");
     var progressFill = document.querySelector("#progress-fill");
+    var downloadBtn = document.querySelector("#download-btn");
+    var releaseVer = String(productVersion).replace(/-origin$/i, "");
 
     if (isOrigin) {
-      var originVer = String(productVersion).replace(/-origin$/i, "");
+      var originVer = releaseVer;
       document.title = "FPSGame — Origin (2018-2019 원작 · v" + originVer + ")";
       editionBadge.textContent = "ORIGIN · 2018-2019 원작 · v" + originVer;
       editionBadge.classList.add("is-origin");
@@ -369,6 +407,12 @@
       tabOrigin.href = "./";
       tabOrigin.classList.add("active-origin");
       tabOrigin.setAttribute("aria-current", "page");
+      if (downloadBtn) {
+        downloadBtn.href = "https://github.com/JiokKae/fps/releases/download/v" + releaseVer + "/FPSGame-Origin-Win64-v" + releaseVer + ".zip";
+        downloadBtn.textContent = "Windows 다운로드 (Origin)";
+        downloadBtn.title = "FPSGame Origin v" + releaseVer + " Windows 64-bit (.zip) 다운로드";
+        downloadBtn.classList.add("is-origin");
+      }
     } else {
       document.title = "FPSGame — Live (v" + productVersion + ")";
       editionBadge.textContent = "LIVE · v" + productVersion;
@@ -378,6 +422,11 @@
       tabLive.classList.add("active-live");
       tabLive.setAttribute("aria-current", "page");
       tabOrigin.href = "./origin/";
+      if (downloadBtn) {
+        downloadBtn.href = "https://github.com/JiokKae/fps/releases/download/v" + releaseVer + "/FPSGame-Live-Win64-v" + releaseVer + ".zip";
+        downloadBtn.textContent = "Windows 다운로드 (Live)";
+        downloadBtn.title = "FPSGame Live v" + releaseVer + " Windows 64-bit (.zip) 다운로드";
+      }
     }
 
     var stage = document.querySelector("#stage");
@@ -443,36 +492,6 @@
 
     document.addEventListener("fullscreenchange", handleFullscreenChange, false);
     document.addEventListener("webkitfullscreenchange", handleFullscreenChange, false);
-
-    if (typeof MutationObserver === "function") {
-      var dialogObserver = new MutationObserver(function (mutations) {
-        var fsEl = getFullscreenElement();
-        if (!fsEl) {
-          return;
-        }
-        for (var i = 0; i < mutations.length; i++) {
-          var added = mutations[i].addedNodes;
-          for (var j = 0; j < added.length; j++) {
-            var node = added[j];
-            if (node && node.id === "fps-nickname-dialog" && node.parentNode !== fsEl) {
-              var wasOpen = !!node.open;
-              if (wasOpen && typeof node.close === "function") {
-                try { node.close(); } catch (_) {}
-              }
-              fsEl.appendChild(node);
-              if (typeof node.showModal === "function") {
-                try { node.showModal(); } catch (_) {}
-              }
-              var inp = node.querySelector("input");
-              if (inp) {
-                try { inp.focus(); } catch (_) {}
-              }
-            }
-          }
-        }
-      });
-      dialogObserver.observe(document.body, { childList: true });
-    }
 
     var lockState = {
       wanted: false,
@@ -693,8 +712,11 @@
           }
           return;
         }
-        var nickDialog = document.getElementById("fps-nickname-dialog");
-        if (getFullscreenElement() && !(nickDialog && nickDialog.open)) {
+        var imeInput = document.getElementById("fps-ime-input");
+        if (imeInput && document.activeElement === imeInput) {
+          return;
+        }
+        if (getFullscreenElement()) {
           e.preventDefault();
           toggleStageFullscreen();
         }
